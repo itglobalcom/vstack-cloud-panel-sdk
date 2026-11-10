@@ -25,22 +25,20 @@ func cloneImageID() string {
 	return "Debian-12-X64"
 }
 
-// waitServerGone polls the server until the API no longer finds it: the source
-// of a clone cannot be deleted while the clone still exists.
-func waitServerGone(ctx context.Context, client *sdk.CloudClient, serverID string, timeout time.Duration) error {
+// deleteServerRetrying repeats the deletion until it is accepted: the source of
+// a clone is refused deletion until the platform has finished deleting the clone.
+func deleteServerRetrying(ctx context.Context, client *sdk.CloudClient, serverID string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
-		_, err := client.GetServer(ctx, serverID)
-		if sdk.IsNotFound(err) {
+		err := client.DeleteServer(ctx, serverID)
+		if err == nil {
 			return nil
 		}
-		if err != nil {
+		if time.Now().After(deadline) {
 			return err
 		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("server %s still exists after %v", serverID, timeout)
-		}
-		time.Sleep(10 * time.Second)
+		log.Printf("  Server %s is not deleted yet (%v), retrying in 15s...", serverID, err)
+		time.Sleep(15 * time.Second)
 	}
 }
 
@@ -57,14 +55,12 @@ func runServerCloneExample(ctx context.Context, client *sdk.CloudClient) {
 		if cloneID != "" {
 			if err := client.DeleteServer(ctx, cloneID); err != nil {
 				log.Printf("⚠ Failed to delete clone %s: %v", cloneID, err)
-			} else if err := waitServerGone(ctx, client, cloneID, 10*time.Minute); err != nil {
-				log.Printf("⚠ Clone %s is not deleted yet: %v", cloneID, err)
 			} else {
 				fmt.Printf("✓ Clone %s deleted\n", cloneID)
 			}
 		}
 		if sourceID != "" {
-			if err := client.DeleteServer(ctx, sourceID); err != nil {
+			if err := deleteServerRetrying(ctx, client, sourceID, 10*time.Minute); err != nil {
 				log.Printf("⚠ Failed to delete source server %s: %v", sourceID, err)
 			} else {
 				fmt.Printf("✓ Source server %s deleted\n", sourceID)
