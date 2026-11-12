@@ -64,6 +64,8 @@ func main() {
 	switch *resource {
 	case "network":
 		runNetworkExample(ctx, client)
+	case "public_network":
+		runPublicNetworkExample(ctx, client)
 	case "ssh":
 		runSSHExample(ctx, client)
 	case "affinity":
