@@ -14,17 +14,20 @@ All notable changes to this project are documented here. The format follows
   `IPAddresses` with `NetworkID` instead of `IPAddress`, and `IPAddressCount` with
   `BandwidthMbps`; the same `NetworkID` may appear in several `NetworkSpec`s.
   `UpdateNICRequest` takes `IPAddresses` or `IPAddressCount` alongside or instead of
-  `BandwidthMbps`, all changes in one task. The requests validate before they are sent: no
-  `IPAddress` together with `IPAddresses`, `IPAddresses` only with `NetworkID`,
-  `IPAddressCount` only with `BandwidthMbps`, a negative count refused;
+  `BandwidthMbps`, all changes in one task. An empty string at a position of `IPAddresses`
+  leaves that address to the platform and goes as `null` in the request. The requests
+  validate before they are sent: no `IPAddress` together with `IPAddresses`, `IPAddresses`
+  only with `NetworkID`, `IPAddressCount` only with `BandwidthMbps`, a negative count
+  refused, an empty position accepted;
   `CreateServerRequest.Validate` names the position of the offending network.
 - **Public networks of the project**, issued from the location pool:
   `GetPublicNetwork`, `GetPublicNetworkList`, `CreatePublicNetwork(AndWait)` and
-  `DeletePublicNetwork(AndWait)` — deletion returns the network to the pool.
+  `DeletePublicNetwork(AndWait)` — deletion returns the network to the pool — and the tags,
+  `AddPublicNetworkTag` and `DeletePublicNetworkTag`.
   `entities.PublicNetwork` carries `Gateway`, `PrefixLength` and `NetworkType`
   `PublicClient`; `entities.CreatePublicNetworkRequest` takes the location, the prefix
   length, an optional cluster type and the name. The `public_network` example walks the pool,
-  creation and deletion. The tags of a public network are not covered yet.
+  creation, tags and deletion.
 - `entities.Location` reports `MultipleIPs`, `MaxIPv4PerNIC` and `PublicNetworkPool` — the
   free networks of the pool by prefix length and cluster type
   (`entities.PublicNetworkPoolItem`).

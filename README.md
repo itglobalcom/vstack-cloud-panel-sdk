@@ -101,7 +101,7 @@ config, err := sdk.NewConfig(token, url,
 The client exposes methods for the following resources:
 
 - **Servers** — create, resize (PUT/PATCH), power operations, delete
-- **Networks** & **server NICs** — isolated networks, public networks of the project issued from the location pool (`GetPublicNetwork`, `GetPublicNetworkList`, `CreatePublicNetwork`, `DeletePublicNetwork`), several IPv4 addresses per interface (`IPAddresses`, `IPAddressCount`)
+- **Networks** & **server NICs** — isolated networks, public networks of the project issued from the location pool (`GetPublicNetwork`, `GetPublicNetworkList`, `CreatePublicNetwork`, `DeletePublicNetwork`, `AddPublicNetworkTag`, `DeletePublicNetworkTag`), several IPv4 addresses per interface (`IPAddresses`, `IPAddressCount`)
 - **Volumes** & **snapshots**
 - **Server backup** — backup storages, the backup service with its schedule, restore points (manual copy, restore over the server and nearby, delete)
 - **SSH keys**
@@ -117,9 +117,7 @@ The client exposes methods for the following resources:
 
 The SDK's scope is every Public API operation except the Kubernetes section and the
 OAuth authorization routes (`/.well-known/oauth-protected-resource`, `/oauth/validate`):
-**174 of those 176 operations** are implemented; the tags of public networks
-(`POST /api/v1/networks/public/{id}/tags`, `DELETE /api/v1/networks/public/{id}/tags/{tag}`)
-are not covered yet.
+all **176 of those operations** are implemented.
 
 One of them depends on the platform deployment. `PUT
 /api/v1/vmware/networks/{id}/edge/bandwidth` (`UpdateVmwareEdgeBandwidth`) applies
@@ -384,7 +382,7 @@ and reads the usage of the month; afterwards it deletes the key and disables the
 disabled group stays listed, disabling cannot be undone.
 
 `public_network` reads the public network pool of a location, issues a network of the first
-prefix length that has a free one, reads it and returns it to the pool. `PUBLIC_NETWORK_LOCATION`
+prefix length that has a free one, reads it, tags and untags it and returns it to the pool. `PUBLIC_NETWORK_LOCATION`
 (default `kz`) is the location to work in.
 
 `vmware_meta`, `vmware_server` and `vmware_network` between them call every exported `Vmware*`

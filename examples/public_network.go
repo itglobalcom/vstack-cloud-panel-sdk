@@ -71,6 +71,15 @@ func runPublicNetworkExample(ctx context.Context, client *sdk.CloudClient) {
 	}
 	fmt.Printf("Public network %s (%s), state %s\n", network.Name, network.ID, network.State)
 
+	fmt.Println("\n=== Tagging the public network ===")
+	if err := client.AddPublicNetworkTag(ctx, network.ID, &sdk.AddNetworkTagRequest{Tag: "demo"}); err != nil {
+		log.Fatalf("Failed to add tag: %v", err)
+	}
+	if err := client.DeletePublicNetworkTag(ctx, network.ID, "demo"); err != nil {
+		log.Fatalf("Failed to delete tag: %v", err)
+	}
+	fmt.Println("Tag 'demo' added and removed")
+
 	fmt.Println("\n=== Listing public networks ===")
 	networks, err := client.GetPublicNetworkList(ctx)
 	if err != nil {

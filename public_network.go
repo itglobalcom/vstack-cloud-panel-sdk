@@ -27,8 +27,12 @@ type (
 )
 
 // buildPublicNetworkPath constructs the path for public network operations
-func buildPublicNetworkPath(networkID string) string {
-	return fmt.Sprintf("%s/%s", publicNetworkBaseURL, networkID)
+func buildPublicNetworkPath(networkID string, parts ...string) string {
+	path := fmt.Sprintf("%s/%s", publicNetworkBaseURL, networkID)
+	for _, part := range parts {
+		path = fmt.Sprintf("%s/%s", path, part)
+	}
+	return path
 }
 
 // GetPublicNetwork retrieves a public network of the project by ID
@@ -153,6 +157,50 @@ func (c *CloudClient) DeletePublicNetworkAndWait(ctx context.Context, networkID 
 
 	if _, err := c.waitTaskCompletion(ctx, task.ID); err != nil {
 		return fmt.Errorf("failed to wait for public network %s deletion: %w", networkID, err)
+	}
+
+	return nil
+}
+
+// AddPublicNetworkTag adds a tag to a public network
+func (c *CloudClient) AddPublicNetworkTag(ctx context.Context, networkID string, req *AddNetworkTagRequest) error {
+	if networkID == "" {
+		return fmt.Errorf("network ID is required")
+	}
+	if req == nil || req.Tag == "" {
+		return fmt.Errorf("tag is required")
+	}
+
+	path := buildPublicNetworkPath(networkID, tagsPath)
+	httpReq, err := c.newRequest(ctx, http.MethodPost, path, req)
+	if err != nil {
+		return fmt.Errorf("failed to create add tag request for public network %s: %w", networkID, err)
+	}
+
+	if err := c.doJSON(httpReq, nil); err != nil {
+		return fmt.Errorf("failed to add tag to public network %s: %w", networkID, err)
+	}
+
+	return nil
+}
+
+// DeletePublicNetworkTag removes a tag from a public network
+func (c *CloudClient) DeletePublicNetworkTag(ctx context.Context, networkID, tag string) error {
+	if networkID == "" {
+		return fmt.Errorf("network ID is required")
+	}
+	if tag == "" {
+		return fmt.Errorf("tag is required")
+	}
+
+	path := buildPublicNetworkPath(networkID, tagsPath, tag)
+	httpReq, err := c.newRequest(ctx, http.MethodDelete, path, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create delete tag request for public network %s: %w", networkID, err)
+	}
+
+	if err := c.doJSON(httpReq, nil); err != nil {
+		return fmt.Errorf("failed to delete tag from public network %s: %w", networkID, err)
 	}
 
 	return nil
