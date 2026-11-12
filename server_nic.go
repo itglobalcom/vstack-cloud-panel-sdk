@@ -107,95 +107,71 @@ func (c *CloudClient) CreateServerNIC(ctx context.Context, serverID string, req 
 	return &task, nil
 }
 
-// CreateServerNICAndWait creates a network interface and waits for server to become Active
+// CreateServerNICAndWait creates a network interface and waits for server to
+// become Active. Without the interface ID in the task result the new interface
+// is the one whose ID was absent from the list before the creation.
 func (c *CloudClient) CreateServerNICAndWait(ctx context.Context, serverID string, req *entities.CreateNICRequest) (*entities.NIC, error) {
-	// Get initial NIC IDs before creation
 	initialNICs, err := c.GetServerNICs(ctx, serverID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get initial NICs: %w", err)
 	}
 
-	// Create map of existing NIC IDs
-	initialIDMap := make(map[int]bool)
-	for _, nic := range initialNICs {
-		initialIDMap[nic.ID] = true
-	}
-
-	// Create NIC
 	task, err := c.CreateServerNIC(ctx, serverID, req)
 	if err != nil {
 		return nil, err
 	}
 
-	// Wait for task completion
 	completedTask, err := c.waitTaskCompletion(ctx, task.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to wait for NIC creation: %w", err)
 	}
 
-	// Wait for server to become Active
 	if _, err := c.WaitServerActive(ctx, serverID); err != nil {
 		return nil, fmt.Errorf("failed to wait for server to become Active: %w", err)
 	}
 
-	// Try to get NIC ID from task result first
 	if completedTask.NicID != 0 {
 		return c.GetServerNIC(ctx, serverID, completedTask.NicID)
 	}
 
-	// If NIC ID not in task result, find the new NIC by comparing lists
 	currentNICs, err := c.GetServerNICs(ctx, serverID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get NICs after task completion: %w", err)
 	}
 
-	// Find new NICs that match the request criteria
-	var matchedNICs []*entities.NIC
-	for i := range currentNICs {
-		nic := &currentNICs[i]
-
-		// Skip if not a new NIC
-		if initialIDMap[nic.ID] {
-			continue
-		}
-
-		// Verify server_id matches
-		if nic.ServerID != serverID {
-			continue
-		}
-
-		// Match by request type
-		if req.NetworkID != "" {
-			// For isolated network: match by network_id
-			if nic.NetworkID == req.NetworkID {
-				// Additional check: if IP was specified, verify it matches
-				if req.IPAddress == "" || nic.IPAddress == req.IPAddress {
-					matchedNICs = append(matchedNICs, nic)
-				}
-			}
-		} else if req.BandwidthMbps > 0 {
-			// For public network: match by bandwidth
-			if nic.BandwidthMbps == req.BandwidthMbps {
-				matchedNICs = append(matchedNICs, nic)
-			}
-		} else {
-			// No specific criteria, any new NIC matches
-			matchedNICs = append(matchedNICs, nic)
-		}
-	}
-
-	if len(matchedNICs) == 0 {
-		return nil, fmt.Errorf("no new NIC found after task completion")
-	}
-
-	if len(matchedNICs) > 1 && c.logger != nil {
-		c.logger.Warn(fmt.Sprintf("Found %d matching NICs, expected 1. Returning first one.", len(matchedNICs)))
-	}
-
-	return matchedNICs[0], nil
+	return findNewNIC(initialNICs, currentNICs)
 }
 
-// UpdateServerNIC updates a network interface bandwidth and returns a task ID
+// findNewNIC returns the only interface of current whose ID is absent from
+// initial.
+func findNewNIC(initial, current []entities.NIC) (*entities.NIC, error) {
+	initialIDs := make(map[int]struct{}, len(initial))
+	for _, nic := range initial {
+		initialIDs[nic.ID] = struct{}{}
+	}
+
+	var found *entities.NIC
+	newCount := 0
+	for i := range current {
+		if _, ok := initialIDs[current[i].ID]; ok {
+			continue
+		}
+		newCount++
+		found = &current[i]
+	}
+
+	switch newCount {
+	case 0:
+		return nil, fmt.Errorf("no new NIC found after task completion")
+	case 1:
+		return found, nil
+	default:
+		return nil, fmt.Errorf("found %d new NICs after task completion, expected 1", newCount)
+	}
+}
+
+// UpdateServerNIC updates the bandwidth and the addresses of a network interface
+// and returns a task ID
 func (c *CloudClient) UpdateServerNIC(ctx context.Context, serverID string, nicID int, req *entities.UpdateNICRequest) (*TaskID, error) {
 	if serverID == "" {
 		return nil, fmt.Errorf("server ID is required")
