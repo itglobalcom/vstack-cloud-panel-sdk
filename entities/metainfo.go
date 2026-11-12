@@ -25,6 +25,23 @@ type Location struct {
 	BandwidthMax           int    `json:"bandwidth_max"`
 	CPUQuantityOptions     []int  `json:"cpu_quantity_options"`
 	RAMSizeOptions         []int  `json:"ram_size_options"`
+	// MultipleIPs reports that the location clusters support more than one IPv4
+	// address per network interface.
+	MultipleIPs bool `json:"multiple_ips"`
+	// MaxIPv4PerNIC is the maximum number of IPv4 addresses per network interface
+	// in the location.
+	MaxIPv4PerNIC int `json:"max_ipv4_per_nic"`
+	// PublicNetworkPool lists the free public networks of the pool available to
+	// the project, by prefix length and cluster type.
+	PublicNetworkPool []PublicNetworkPoolItem `json:"public_network_pool"`
+}
+
+// PublicNetworkPoolItem is the number of free public networks of the location
+// pool with one prefix length on one cluster type.
+type PublicNetworkPoolItem struct {
+	PrefixLength  int `json:"prefix_length"`
+	ClusterTypeID int `json:"cluster_type_id"`
+	Free          int `json:"free"`
 }
 
 // Image represents an OS image
@@ -147,6 +164,7 @@ type ConsumptionResourceType string
 const (
 	ConsumptionResourceTypeVstackServer                 ConsumptionResourceType = "vstack_server"
 	ConsumptionResourceTypeVstackEdge                   ConsumptionResourceType = "vstack_edge"
+	ConsumptionResourceTypeVstackClientPublicNetwork    ConsumptionResourceType = "vstack_client_public_network"
 	ConsumptionResourceTypeVmwareServer                 ConsumptionResourceType = "vmware_server"
 	ConsumptionResourceTypeVmwareServerTemplate         ConsumptionResourceType = "vmware_server_template"
 	ConsumptionResourceTypeVmwareNetwork                ConsumptionResourceType = "vmware_network"
