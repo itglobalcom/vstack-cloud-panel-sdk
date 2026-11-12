@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Several IPv4 addresses per network interface**: `entities.NIC.IPAddresses` lists every
+  address of the interface, the first one equal to `IPAddress`; nil against an API that does
+  not send the field. `CreateNICRequest` and the server order (`NetworkSpec`) take
+  `IPAddresses` with `NetworkID` instead of `IPAddress`, and `IPAddressCount` with
+  `BandwidthMbps`; the same `NetworkID` may appear in several `NetworkSpec`s.
+  `UpdateNICRequest` takes `IPAddresses` or `IPAddressCount` alongside or instead of
+  `BandwidthMbps`, all changes in one task. The requests validate before they are sent: no
+  `IPAddress` together with `IPAddresses`, `IPAddresses` only with `NetworkID`,
+  `IPAddressCount` only with `BandwidthMbps`, a negative count refused;
+  `CreateServerRequest.Validate` names the position of the offending network.
+- **Public networks of the project**, issued from the location pool:
+  `GetPublicNetwork`, `GetPublicNetworkList`, `CreatePublicNetwork(AndWait)` and
+  `DeletePublicNetwork(AndWait)` — deletion returns the network to the pool.
+  `entities.PublicNetwork` carries `Gateway`, `PrefixLength` and `NetworkType`
+  `PublicClient`; `entities.CreatePublicNetworkRequest` takes the location, the prefix
+  length, an optional cluster type and the name. The `public_network` example walks the pool,
+  creation and deletion. The tags of a public network are not covered yet.
+- `entities.Location` reports `MultipleIPs`, `MaxIPv4PerNIC` and `PublicNetworkPool` — the
+  free networks of the pool by prefix length and cluster type
+  (`entities.PublicNetworkPoolItem`).
+- `entities.ConsumptionResourceTypeVstackClientPublicNetwork` (`vstack_client_public_network`)
+  — the consumption of a public network of the project.
+
+### Changed
+
+- `CreateServerNICAndWait` finds the created interface as the only one whose ID was absent
+  before the creation, no longer by network, address or bandwidth: two interfaces in one
+  network are told apart, and more than one new interface is an error instead of an
+  arbitrary pick.
+- `UpdateNICRequest.BandwidthMbps` is left out of the request when zero; a request that
+  changes nothing is refused before it is sent.
+
 ## [1.5.0] - 2026-11-09
 
 Adds the **LLM** section of the Public API — the service connection, groups, access keys,
