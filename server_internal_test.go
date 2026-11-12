@@ -525,3 +525,30 @@ func fieldNames(value map[string]json.RawMessage) string {
 
 	return strings.Join(names, ",")
 }
+
+// The empty position reaches the API as null through the client, not only
+// through json.Marshal of the request.
+func TestCreateServerNICSendsPlatformAssignedAddressAsNull(t *testing.T) {
+	var sent atomic.Value
+
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		sent.Store(raw)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"task_id":"l1t9"}`))
+	}))
+
+	req := &entities.CreateNICRequest{NetworkID: "l1n1", IPAddresses: []string{"10.0.0.5", ""}}
+	if _, err := client.CreateServerNIC(context.Background(), "l1s1", req); err != nil {
+		t.Fatalf("CreateServerNIC: %v", err)
+	}
+
+	raw, _ := sent.Load().([]byte)
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("unmarshal request: %v (%s)", err, raw)
+	}
+	if got, want := string(body["ip_addresses"]), `["10.0.0.5",null]`; got != want {
+		t.Errorf("ip_addresses = %s, want %s", got, want)
+	}
+}

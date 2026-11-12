@@ -1,6 +1,9 @@
 package entities
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // NIC represents a server network interface
 type NIC struct {
@@ -29,6 +32,8 @@ type CreateNICRequest struct {
 	IPAddress string `json:"ip_address,omitempty"`
 	// IPAddresses are the addresses of the interface in a project network,
 	// at most Location.MaxIPv4PerNIC; given with NetworkID instead of IPAddress.
+	// An empty string at a position leaves that address to the platform and
+	// goes as null in the request.
 	IPAddresses []string `json:"ip_addresses,omitempty"`
 
 	// For public network connection
@@ -71,6 +76,15 @@ func (r *CreateNICRequest) Validate() error {
 	return nil
 }
 
+// MarshalJSON sends an empty position of IPAddresses as null.
+func (r CreateNICRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateNICRequest
+	return json.Marshal(struct {
+		plain
+		IPAddresses []*string `json:"ip_addresses,omitempty"`
+	}{plain(r), platformAssignedAsNull(r.IPAddresses)})
+}
+
 // IsIsolatedNetwork returns true if this request is for an isolated network
 func (r *CreateNICRequest) IsIsolatedNetwork() bool {
 	return r.NetworkID != ""
@@ -88,10 +102,21 @@ type UpdateNICRequest struct {
 	// keeps the current one.
 	BandwidthMbps int `json:"bandwidth_mbps,omitempty"`
 	// IPAddresses replace the addresses of an interface in a project network.
+	// An empty string at a position leaves that address to the platform and
+	// goes as null in the request.
 	IPAddresses []string `json:"ip_addresses,omitempty"`
 	// IPAddressCount sets the number of addresses of a shared public network
 	// interface.
 	IPAddressCount int `json:"ip_address_count,omitempty"`
+}
+
+// MarshalJSON sends an empty position of IPAddresses as null.
+func (r UpdateNICRequest) MarshalJSON() ([]byte, error) {
+	type plain UpdateNICRequest
+	return json.Marshal(struct {
+		plain
+		IPAddresses []*string `json:"ip_addresses,omitempty"`
+	}{plain(r), platformAssignedAsNull(r.IPAddresses)})
 }
 
 // Validate validates the update NIC request
@@ -117,4 +142,19 @@ func (r *UpdateNICRequest) Validate() error {
 	}
 
 	return nil
+}
+
+// platformAssignedAsNull maps an empty address to nil, the wire form of an
+// address the platform assigns.
+func platformAssignedAsNull(addresses []string) []*string {
+	if len(addresses) == 0 {
+		return nil
+	}
+	out := make([]*string, len(addresses))
+	for i := range addresses {
+		if addresses[i] != "" {
+			out[i] = &addresses[i]
+		}
+	}
+	return out
 }

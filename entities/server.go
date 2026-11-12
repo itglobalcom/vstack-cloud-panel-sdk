@@ -1,6 +1,9 @@
 package entities
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Server represents a server instance
 type Server struct {
@@ -74,11 +77,22 @@ type NetworkSpec struct {
 	NetworkID     string `json:"network_id,omitempty"`
 	IPAddress     string `json:"ip_address,omitempty"`
 	// IPAddresses are the addresses of the interface in a project network,
-	// at most Location.MaxIPv4PerNIC; not combined with IPAddress.
+	// at most Location.MaxIPv4PerNIC; not combined with IPAddress. An empty
+	// string at a position leaves that address to the platform and goes as null
+	// in the request.
 	IPAddresses []string `json:"ip_addresses,omitempty"`
 	// IPAddressCount is the number of addresses of the interface in the shared
 	// public network; given with BandwidthMbps, the API defaults it to 1.
 	IPAddressCount int `json:"ip_address_count,omitempty"`
+}
+
+// MarshalJSON sends an empty position of IPAddresses as null.
+func (n NetworkSpec) MarshalJSON() ([]byte, error) {
+	type plain NetworkSpec
+	return json.Marshal(struct {
+		plain
+		IPAddresses []*string `json:"ip_addresses,omitempty"`
+	}{plain(n), platformAssignedAsNull(n.IPAddresses)})
 }
 
 // Validate checks that the addresses of the network spec are given the way its
