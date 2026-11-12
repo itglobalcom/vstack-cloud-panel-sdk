@@ -552,3 +552,75 @@ func TestCreateServerNICSendsPlatformAssignedAddressAsNull(t *testing.T) {
 		t.Errorf("ip_addresses = %s, want %s", got, want)
 	}
 }
+
+// Without the interface ID in the task the new interface is told by its ID
+// alone: a second interface in the same network with the same address is a
+// different interface, and two new ones are an error, not a guess.
+func TestFindNewNIC(t *testing.T) {
+	initial := []entities.NIC{
+		{ID: 1, NetworkID: "l1n1", IPAddress: "10.0.0.5"},
+		{ID: 2, BandwidthMbps: 100},
+	}
+	sameNetwork := entities.NIC{ID: 3, NetworkID: "l1n1", IPAddress: "10.0.0.5"}
+
+	nic, err := findNewNIC(initial, []entities.NIC{initial[0], sameNetwork, initial[1]})
+	if err != nil {
+		t.Fatalf("one new NIC: %v", err)
+	}
+	if nic.ID != 3 {
+		t.Errorf("findNewNIC = NIC %d, want 3", nic.ID)
+	}
+
+	refusals := map[string]struct {
+		current []entities.NIC
+		want    string
+	}{
+		"no new NIC": {initial, "no new NIC found after task completion"},
+		"two new NICs": {
+			append([]entities.NIC{sameNetwork, {ID: 4, NetworkID: "l1n1"}}, initial...),
+			"found 2 new NICs after task completion, expected 1",
+		},
+	}
+	for name, c := range refusals {
+		if _, err := findNewNIC(initial, c.current); err == nil || err.Error() != c.want {
+			t.Errorf("%s: err = %v, want %q", name, err, c.want)
+		}
+	}
+}
+
+// The whole wait: the task carries no interface ID, so the client compares the
+// lists read before the creation and after the server is Active again.
+func TestCreateServerNICAndWaitPicksNewNICByID(t *testing.T) {
+	var created atomic.Bool
+
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/servers/l1s1/nics":
+			created.Store(true)
+			_, _ = w.Write([]byte(`{"task_id":"l1t9"}`))
+		case strings.HasPrefix(r.URL.Path, "/api/v1/tasks/"):
+			_, _ = w.Write([]byte(`{"task":{"id":"l1t9","is_completed":"Completed"}}`))
+		case r.URL.Path == "/api/v1/servers/l1s1/nics":
+			nics := `{"id":1,"server_id":"l1s1","network_id":"l1n1","ip_address":"10.0.0.5"}`
+			if created.Load() {
+				nics += `,{"id":3,"server_id":"l1s1","network_id":"l1n1","ip_address":"10.0.0.6","ip_addresses":["10.0.0.6","10.0.0.7"]}`
+			}
+			_, _ = w.Write([]byte(`{"nics":[` + nics + `]}`))
+		case r.URL.Path == "/api/v1/servers/l1s1":
+			_, _ = w.Write([]byte(`{"server":{"id":"l1s1","state":"Active"}}`))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+
+	nic, err := client.CreateServerNICAndWait(context.Background(), "l1s1",
+		&entities.CreateNICRequest{NetworkID: "l1n1", IPAddresses: []string{"", ""}})
+	if err != nil {
+		t.Fatalf("CreateServerNICAndWait: %v", err)
+	}
+	if nic.ID != 3 || len(nic.IPAddresses) != 2 {
+		t.Errorf("CreateServerNICAndWait = NIC %d %q, want NIC 3 with two addresses", nic.ID, nic.IPAddresses)
+	}
+}

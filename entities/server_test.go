@@ -151,6 +151,18 @@ func TestIPAddressesOmittedWhenEmpty(t *testing.T) {
 			NetworkSpec{NetworkID: "l1n1", IPAddresses: []string{"10.0.0.5"}},
 			`{"network_id":"l1n1","ip_addresses":["10.0.0.5"]}`,
 		},
+		"UpdateNICRequest addresses only": {
+			&UpdateNICRequest{IPAddresses: []string{"10.0.0.5"}},
+			`{"ip_addresses":["10.0.0.5"]}`,
+		},
+		"UpdateNICRequest count only": {
+			&UpdateNICRequest{IPAddressCount: 2},
+			`{"ip_address_count":2}`,
+		},
+		"NetworkSpec public with count": {
+			NetworkSpec{BandwidthMbps: 100, IPAddressCount: 2},
+			`{"bandwidth_mbps":100,"ip_address_count":2}`,
+		},
 	}
 	for name, c := range cases {
 		raw, err := json.Marshal(c.req)
@@ -205,5 +217,144 @@ func TestNICIPAddressesFromResponse(t *testing.T) {
 	}
 	if legacy.IPAddresses != nil {
 		t.Errorf("IPAddresses = %q, want nil", legacy.IPAddresses)
+	}
+}
+
+// checkValidate compares the error of Validate with the expected message; an
+// empty want means the request is accepted.
+func checkValidate(t *testing.T, name string, err error, want string) {
+	t.Helper()
+	switch {
+	case want == "":
+		if err != nil {
+			t.Errorf("%s: Validate() = %v, want nil", name, err)
+		}
+	case err == nil:
+		t.Errorf("%s: Validate() = nil, want %q", name, want)
+	case err.Error() != want:
+		t.Errorf("%s: Validate() = %q, want %q", name, err.Error(), want)
+	}
+}
+
+// A new interface takes its addresses in exactly one way: explicit addresses in
+// a project network, or a count in the shared public network.
+func TestCreateNICRequestValidateAddresses(t *testing.T) {
+	cases := map[string]struct {
+		req  CreateNICRequest
+		want string
+	}{
+		"project network with addresses": {
+			CreateNICRequest{NetworkID: "l1n1", IPAddresses: []string{"10.0.0.5", "10.0.0.6"}},
+			"",
+		},
+		"project network with one address": {
+			CreateNICRequest{NetworkID: "l1n1", IPAddress: "10.0.0.5"},
+			"",
+		},
+		"public network with a count": {
+			CreateNICRequest{BandwidthMbps: 100, IPAddressCount: 3},
+			"",
+		},
+		"address and addresses": {
+			CreateNICRequest{NetworkID: "l1n1", IPAddress: "10.0.0.5", IPAddresses: []string{"10.0.0.6"}},
+			"cannot specify both ip_address and ip_addresses",
+		},
+		"addresses in the public network": {
+			CreateNICRequest{BandwidthMbps: 100, IPAddresses: []string{"10.0.0.6"}},
+			"ip_addresses requires network_id",
+		},
+		"negative count": {
+			CreateNICRequest{BandwidthMbps: 100, IPAddressCount: -1},
+			"ip_address_count must be greater than 0",
+		},
+		"count in a project network": {
+			CreateNICRequest{NetworkID: "l1n1", IPAddressCount: 2},
+			"ip_address_count requires bandwidth_mbps",
+		},
+	}
+	for name, c := range cases {
+		checkValidate(t, name, c.req.Validate(), c.want)
+	}
+}
+
+// An update changes the bandwidth, the addresses or both, but never addresses
+// and a count at once, and an empty update is refused.
+func TestUpdateNICRequestValidate(t *testing.T) {
+	cases := map[string]struct {
+		req  UpdateNICRequest
+		want string
+	}{
+		"bandwidth only":          {UpdateNICRequest{BandwidthMbps: 50}, ""},
+		"addresses only":          {UpdateNICRequest{IPAddresses: []string{"10.0.0.5"}}, ""},
+		"count only":              {UpdateNICRequest{IPAddressCount: 2}, ""},
+		"bandwidth and count":     {UpdateNICRequest{BandwidthMbps: 50, IPAddressCount: 2}, ""},
+		"bandwidth and addresses": {UpdateNICRequest{BandwidthMbps: 50, IPAddresses: []string{"10.0.0.5"}}, ""},
+		"nothing": {
+			UpdateNICRequest{},
+			"at least one of bandwidth_mbps, ip_addresses or ip_address_count must be provided",
+		},
+		"negative bandwidth": {UpdateNICRequest{BandwidthMbps: -10}, "bandwidth_mbps must be greater than 0"},
+		"odd bandwidth":      {UpdateNICRequest{BandwidthMbps: 55}, "bandwidth must be a multiple of 10 Mbps"},
+		"negative count":     {UpdateNICRequest{IPAddressCount: -1}, "ip_address_count must be greater than 0"},
+		"addresses and count": {
+			UpdateNICRequest{IPAddresses: []string{"10.0.0.5"}, IPAddressCount: 2},
+			"cannot specify both ip_addresses and ip_address_count",
+		},
+	}
+	for name, c := range cases {
+		checkValidate(t, name, c.req.Validate(), c.want)
+	}
+}
+
+// The networks of a server order follow the rules of a new interface, the
+// message names the position of the spec, and one project network may carry
+// several interfaces.
+func TestCreateServerRequestValidateNetworks(t *testing.T) {
+	cases := map[string]struct {
+		networks []NetworkSpec
+		want     string
+	}{
+		"two interfaces in one network": {
+			[]NetworkSpec{
+				{NetworkID: "l1n1", IPAddresses: []string{"10.0.0.5", "10.0.0.6"}},
+				{NetworkID: "l1n1", IPAddress: "10.0.0.7"},
+			},
+			"",
+		},
+		"public network with a count": {
+			[]NetworkSpec{{BandwidthMbps: 100, IPAddressCount: 2}},
+			"",
+		},
+		"second spec with address and addresses": {
+			[]NetworkSpec{
+				{BandwidthMbps: 100},
+				{NetworkID: "l1n1", IPAddress: "10.0.0.5", IPAddresses: []string{"10.0.0.6"}},
+			},
+			"networks[1]: cannot specify both ip_address and ip_addresses",
+		},
+		"addresses in the public network": {
+			[]NetworkSpec{{BandwidthMbps: 100, IPAddresses: []string{"10.0.0.6"}}},
+			"networks[0]: ip_addresses cannot be combined with bandwidth_mbps",
+		},
+		"negative count": {
+			[]NetworkSpec{{BandwidthMbps: 100, IPAddressCount: -1}},
+			"networks[0]: ip_address_count must be greater than 0",
+		},
+		"count in a project network": {
+			[]NetworkSpec{{NetworkID: "l1n1", IPAddressCount: 2}},
+			"networks[0]: ip_address_count requires bandwidth_mbps",
+		},
+	}
+	for name, c := range cases {
+		r := CreateServerRequest{
+			LocationID: "dc-1",
+			ImageID:    "img-ubuntu-24",
+			CPU:        2,
+			RamMB:      4096,
+			Name:       "srv",
+			Volumes:    []VolumeSpec{{Name: "boot", SizeMB: 40960}},
+			Networks:   c.networks,
+		}
+		checkValidate(t, name, r.Validate(), c.want)
 	}
 }
