@@ -1,6 +1,9 @@
 package entities
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 // The state of an installation travels as a PascalCase string, and the
 // spellings are fixed by the contract, not by the SDK.
@@ -96,5 +99,24 @@ func TestCreateServerRequestValidateApplications(t *testing.T) {
 		case err.Error() != tc.wantErr:
 			t.Errorf("%s: Validate() = %q, want %q", name, err.Error(), tc.wantErr)
 		}
+	}
+}
+
+// A clone is ordered by name alone: an empty name is refused before the request,
+// and the body carries the name under "name" and nothing else.
+func TestCloneServerRequest(t *testing.T) {
+	if err := (&CloneServerRequest{}).Validate(); err == nil {
+		t.Error("Validate() of a request without a name = nil, want an error")
+	}
+	if err := (&CloneServerRequest{Name: "srv-copy"}).Validate(); err != nil {
+		t.Errorf("Validate() of a named request = %v, want nil", err)
+	}
+
+	raw, err := json.Marshal(CloneServerRequest{Name: "srv-copy"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if got, want := string(raw), `{"name":"srv-copy"}`; got != want {
+		t.Errorf("body = %s, want %s", got, want)
 	}
 }

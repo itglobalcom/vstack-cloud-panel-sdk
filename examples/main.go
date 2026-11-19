@@ -70,6 +70,8 @@ func main() {
 		runAffinityGroupExample(ctx, client)
 	case "server":
 		runServerExample(ctx, client)
+	case "server_clone":
+		runServerCloneExample(ctx, client)
 	case "gateway":
 		runGatewayExample(ctx, client)
 	case "dns":
