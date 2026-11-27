@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-27
+
+Adds cloning of a stopped server into a new server of the same project and location, and
+the refusals the Public API now returns for the source of a live clone. Nothing published is
+removed.
+
+### Added
+
+- **Servers**: cloning of a stopped server into a new server of the same project and
+  location — `CloneServer` (`POST /api/v1/servers/{server_id}/clone`, returns the task) and
+  `CloneServerAndWait`, which waits for the task and then for the clone to become Active and
+  returns the clone, read from the task `Resources`; a task that reports no server or the
+  source itself is an error naming the task. The request is `entities.CloneServerRequest`,
+  `Name` required. The clone gets the configuration, volumes and networks of the source with
+  new MAC and IP addresses and its host name from its own name, and is started; the source
+  stays stopped. Refusals come as `*RequestError` with status `400` — the source is not
+  stopped, is a clone itself, cloning is unavailable in the location or for the OS of the
+  server, a Windows clone name longer than 15 characters — and `403` for the server limit
+  of the project.
+
+### Changed
+
+- **Servers**, **volumes**, **snapshots**, **server backup**: new `400` refusals for the
+  source of a live clone — `DeleteServer` while the server has live clones (the refusal lists
+  them), `DeleteServerVolume` of a volume the server had when a live clone was created,
+  `RollbackServerSnapshot` to a snapshot taken before a live clone was created, and
+  `RestoreServerBackupRestorePoint` over the server; their `...AndWait` variants alike.
+  `RestoreServerBackupRestorePointNearby` is not affected.
+
 ## [1.5.0] - 2026-11-09
 
 Adds the **LLM** section of the Public API — the service connection, groups, access keys,

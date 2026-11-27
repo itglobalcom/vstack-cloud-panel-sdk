@@ -226,6 +226,59 @@ func (c *CloudClient) RenameServerAndWait(ctx context.Context, serverID string, 
 	return c.WaitServerTaskCompletion(ctx, serverID, task.ID)
 }
 
+// CloneServer clones a stopped server into a new server of the same project and
+// location and returns a task ID. The clone gets new MAC and IP addresses; the
+// source stays stopped.
+func (c *CloudClient) CloneServer(ctx context.Context, serverID string, req *entities.CloneServerRequest) (*TaskID, error) {
+	if serverID == "" {
+		return nil, fmt.Errorf("server ID is required")
+	}
+	if req == nil {
+		return nil, fmt.Errorf("clone server request is required")
+	}
+	if err := req.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid clone server request: %w", err)
+	}
+
+	path := buildServerPath(serverID, "clone")
+	httpReq, err := c.newRequest(ctx, http.MethodPost, path, req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create clone request for server %s: %w", serverID, err)
+	}
+
+	var task TaskID
+	if err := c.doJSON(httpReq, &task); err != nil {
+		return nil, fmt.Errorf("failed to clone server %s: %w", serverID, err)
+	}
+
+	return &task, nil
+}
+
+// CloneServerAndWait clones a server, waits for the task and then for the clone
+// to become Active, and returns the clone. The clone is the server the
+// completed task reports in its Resources.
+func (c *CloudClient) CloneServerAndWait(ctx context.Context, serverID string, req *entities.CloneServerRequest) (*entities.Server, error) {
+	task, err := c.CloneServer(ctx, serverID, req)
+	if err != nil {
+		return nil, err
+	}
+
+	completedTask, err := c.waitTaskCompletion(ctx, task.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to wait for clone of server %s: %w", serverID, err)
+	}
+
+	cloneID := completedTask.ResourceID(entities.TaskResourceServer)
+	if cloneID == "" {
+		return nil, fmt.Errorf("clone server ID not found in result of task %s", task.ID)
+	}
+	if cloneID == serverID {
+		return nil, fmt.Errorf("task %s reports the source server %s instead of its clone", task.ID, serverID)
+	}
+
+	return c.WaitServerActive(ctx, cloneID)
+}
+
 // DeleteServer deletes a server
 func (c *CloudClient) DeleteServer(ctx context.Context, serverID string) error {
 	if serverID == "" {

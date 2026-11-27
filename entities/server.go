@@ -89,6 +89,15 @@ type RenameServerRequest struct {
 	Name string `json:"name"`
 }
 
+// CloneServerRequest represents a request to clone a stopped server into a new
+// server of the same project and location.
+type CloneServerRequest struct {
+	// Name is the name of the clone; the host name of the clone is derived from
+	// it. For a clone of a Windows server the API rejects a name longer than 15
+	// characters.
+	Name string `json:"name"`
+}
+
 // CreateServerTagRequest represents a single tag in a server create request.
 type CreateServerTagRequest struct {
 	Tag string `json:"value"`
@@ -296,6 +305,14 @@ func (r *PatchServerRequest) Validate() error {
 
 // Validate checks if the rename server request is valid
 func (r *RenameServerRequest) Validate() error {
+	if r.Name == "" {
+		return fmt.Errorf("name is required")
+	}
+	return nil
+}
+
+// Validate checks if the clone server request is valid
+func (r *CloneServerRequest) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("name is required")
 	}
