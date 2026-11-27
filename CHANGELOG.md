@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-27
+
+Adds cloning of a stopped server into a new server of the same project and location, and
+the refusals the Public API now returns for the source of a live clone. Nothing published is
+removed.
+
 ### Added
 
 - **Servers**: cloning of a stopped server into a new server of the same project and
