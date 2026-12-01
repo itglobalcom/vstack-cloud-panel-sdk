@@ -100,7 +100,7 @@ config, err := sdk.NewConfig(token, url,
 
 The client exposes methods for the following resources:
 
-- **Servers** — create, resize (PUT/PATCH), power operations, delete
+- **Servers** — create, resize (PUT/PATCH), power operations, delete, clone
 - **Networks** & **server NICs** — isolated networks, public networks of the project issued from the location pool (`GetPublicNetwork`, `GetPublicNetworkList`, `CreatePublicNetwork`, `DeletePublicNetwork`, `AddPublicNetworkTag`, `DeletePublicNetworkTag`), several IPv4 addresses per interface (`IPAddresses`, `IPAddressCount`)
 - **Volumes** & **snapshots**
 - **Server backup** — backup storages, the backup service with its schedule, restore points (manual copy, restore over the server and nearby, delete)
@@ -117,7 +117,7 @@ The client exposes methods for the following resources:
 
 The SDK's scope is every Public API operation except the Kubernetes section and the
 OAuth authorization routes (`/.well-known/oauth-protected-resource`, `/oauth/validate`):
-all **176 of those operations** are implemented.
+all **177 of those operations** are implemented.
 
 One of them depends on the platform deployment. `PUT
 /api/v1/vmware/networks/{id}/edge/bandwidth` (`UpdateVmwareEdgeBandwidth`) applies
@@ -359,8 +359,8 @@ cp .env.example .env        # then fill in API_KEY and API_URL
 make example RESOURCE=meta  # read-only, safe to run first
 ```
 
-Available `RESOURCE` values: `meta`, `vmware`, `server`, `application`, `network`, `ssh`,
-`affinity`, `dns`, `gateway`, `volume`, `snapshot`, `backup`, `server_nic`, `public_network`,
+Available `RESOURCE` values: `meta`, `vmware`, `server`, `server_clone`, `application`, `network`,
+`ssh`, `affinity`, `dns`, `gateway`, `volume`, `snapshot`, `backup`, `server_nic`, `public_network`,
 `llm`, `race`.
 
 > **Note:** examples other than `meta` and `vmware` create and delete real (billable) resources.
@@ -404,6 +404,16 @@ it needs, removes it afterwards, and prints an ok/failed/skipped tally. They acc
 | `BACKUP_LOCATION` | `kz` | location `tech_title` of the server being created |
 | `BACKUP_IMAGE_ID` | `Debian-12-X64` | image of the server being created |
 | `BACKUP_RESTORE` | unset | `1` runs the restore over the server and nearby |
+
+`server_clone` orders a server, shuts it down, clones it with `CloneServerAndWait` — the clone
+gets new MAC and IP addresses and is started, the source stays stopped — and deletes the clone,
+then the source: the source of a clone is refused deletion until its clone is deleted. The
+location and the image must allow cloning. It accepts:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CLONE_LOCATION` | `kz` | location `tech_title` of the source server |
+| `CLONE_IMAGE_ID` | `Debian-12-X64` | image of the source server |
 
 `vmware_server` takes roughly 100 minutes end to end because rebuild alone runs ~20 minutes and
 both of its forms are exercised; `VMWARE_SKIP_LONG=1` brings it down to about 40.

@@ -516,6 +516,156 @@ func TestGetServerRefusals(t *testing.T) {
 	}
 }
 
+// A clone is ordered with POST servers/{id}/clone and answered with a task id;
+// a missing id, request or name is refused before the request, and a refusal of
+// the API reaches the caller as the *RequestError it is.
+func TestCloneServer(t *testing.T) {
+	var requests int32
+	var sent atomic.Value
+
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&requests, 1)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+		}
+		sent.Store(r.Method + " " + r.URL.Path + " " + string(raw))
+
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/servers/running/clone" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"the server must be stopped"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"task_id":"l1t5"}`))
+	}))
+	ctx := context.Background()
+
+	refusals := map[string]struct {
+		serverID string
+		req      *entities.CloneServerRequest
+	}{
+		"empty server id": {"", &entities.CloneServerRequest{Name: "copy"}},
+		"nil request":     {"l1s1", nil},
+		"empty name":      {"l1s1", &entities.CloneServerRequest{}},
+	}
+	for name, c := range refusals {
+		if _, err := client.CloneServer(ctx, c.serverID, c.req); err == nil {
+			t.Errorf("%s: CloneServer = nil error, want a refusal", name)
+		}
+	}
+	if got := atomic.LoadInt32(&requests); got != 0 {
+		t.Fatalf("refusals must happen before the request, got %d request(s)", got)
+	}
+
+	task, err := client.CloneServer(ctx, "l1s1", &entities.CloneServerRequest{Name: "copy"})
+	if err != nil {
+		t.Fatalf("CloneServer: %v", err)
+	}
+	if task.ID != "l1t5" {
+		t.Errorf("task ID = %q, want l1t5", task.ID)
+	}
+	if got, want := sent.Load(), `POST /api/v1/servers/l1s1/clone {"name":"copy"}`; got != want {
+		t.Errorf("sent %v, want %s", got, want)
+	}
+
+	_, err = client.CloneServer(ctx, "running", &entities.CloneServerRequest{Name: "copy"})
+	var reqErr *RequestError
+	if !errors.As(err, &reqErr) {
+		t.Fatalf("a 400 of the API must reach the caller as *RequestError, got %v", err)
+	}
+	if reqErr.StatusCode != http.StatusBadRequest {
+		t.Errorf("StatusCode = %d, want 400", reqErr.StatusCode)
+	}
+}
+
+// The clone is the server the completed task reports in resources[], not the
+// source: a task without a server, or with the source in its place, is an error
+// naming the task, and only a real clone is then awaited until Active.
+func TestCloneServerAndWait(t *testing.T) {
+	stub := func(task string, serverReads *int32, readPaths *atomic.Value) *CloudClient {
+		return newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch {
+			case r.Method == http.MethodPost && r.URL.Path == "/api/v1/servers/l1s1/clone":
+				_, _ = w.Write([]byte(`{"task_id":"l1t5"}`))
+			case r.URL.Path == "/api/v1/tasks/l1t5":
+				_, _ = w.Write([]byte(`{"task":` + task + `}`))
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/servers/"):
+				readPaths.Store(r.URL.Path)
+				state := entities.ServerStateActive
+				if atomic.AddInt32(serverReads, 1) < 3 {
+					state = "Starting"
+				}
+				id := strings.TrimPrefix(r.URL.Path, "/api/v1/servers/")
+				_, _ = w.Write([]byte(`{"server":{"id":"` + id + `","state":"` + state + `"}}`))
+			default:
+				t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+	}
+	req := &entities.CloneServerRequest{Name: "copy"}
+
+	t.Run("clone from resources is awaited until Active", func(t *testing.T) {
+		var reads int32
+		var path atomic.Value
+		client := stub(`{"id":"l1t5","is_completed":"Completed","resources":[`+
+			`{"type":"volume","id":"17"},{"type":"server","id":"l1s2"}]}`, &reads, &path)
+
+		clone, err := client.CloneServerAndWait(context.Background(), "l1s1", req)
+		if err != nil {
+			t.Fatalf("CloneServerAndWait: %v", err)
+		}
+		if clone.ID != "l1s2" || clone.State != entities.ServerStateActive {
+			t.Errorf("clone = %s/%s, want l1s2/Active", clone.ID, clone.State)
+		}
+		if got := atomic.LoadInt32(&reads); got < 3 {
+			t.Errorf("the clone must be awaited until Active, got %d read(s)", got)
+		}
+		if got := path.Load(); got != "/api/v1/servers/l1s2" {
+			t.Errorf("awaited %v, want /api/v1/servers/l1s2", got)
+		}
+	})
+
+	refusals := map[string]string{
+		"task without a server":   `{"id":"l1t5","is_completed":"Completed","resources":[{"type":"volume","id":"17"}]}`,
+		"task reports the source": `{"id":"l1t5","is_completed":"Completed","resources":[{"type":"server","id":"l1s1"}]}`,
+	}
+	for name, task := range refusals {
+		t.Run(name, func(t *testing.T) {
+			var reads int32
+			var path atomic.Value
+			client := stub(task, &reads, &path)
+
+			_, err := client.CloneServerAndWait(context.Background(), "l1s1", req)
+			if err == nil {
+				t.Fatal("CloneServerAndWait = nil error, want an error")
+			}
+			if !strings.Contains(err.Error(), "l1t5") {
+				t.Errorf("error %q must name the task l1t5", err)
+			}
+			if got := atomic.LoadInt32(&reads); got != 0 {
+				t.Errorf("no server may be awaited, got %d read(s) of %v", got, path.Load())
+			}
+		})
+	}
+
+	t.Run("failed task", func(t *testing.T) {
+		var reads int32
+		var path atomic.Value
+		client := stub(`{"id":"l1t5","is_completed":"Failed"}`, &reads, &path)
+
+		_, err := client.CloneServerAndWait(context.Background(), "l1s1", req)
+		if !IsTaskFailed(err) {
+			t.Errorf("IsTaskFailed = false for a failed clone task: %v", err)
+		}
+		if got := atomic.LoadInt32(&reads); got != 0 {
+			t.Errorf("no server may be awaited, got %d read(s)", got)
+		}
+	})
+}
+
 func fieldNames(value map[string]json.RawMessage) string {
 	names := make([]string, 0, len(value))
 	for name := range value {
