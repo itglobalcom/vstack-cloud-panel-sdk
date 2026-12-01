@@ -1,6 +1,9 @@
 package entities
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Server represents a server instance
 type Server struct {
@@ -65,11 +68,49 @@ type VolumeSpec struct {
 	SizeMB int    `json:"size_mb"`
 }
 
-// NetworkSpec specifies network configuration for server creation
+// NetworkSpec specifies network configuration for server creation: either the
+// shared public network (BandwidthMbps, with IPAddressCount) or a project
+// network (NetworkID, with IPAddress or IPAddresses). The same NetworkID may be
+// given in several specs.
 type NetworkSpec struct {
 	BandwidthMbps int    `json:"bandwidth_mbps,omitempty"`
 	NetworkID     string `json:"network_id,omitempty"`
 	IPAddress     string `json:"ip_address,omitempty"`
+	// IPAddresses are the addresses of the interface in a project network,
+	// at most Location.MaxIPv4PerNIC; not combined with IPAddress. An empty
+	// string at a position leaves that address to the platform and goes as null
+	// in the request.
+	IPAddresses []string `json:"ip_addresses,omitempty"`
+	// IPAddressCount is the number of addresses of the interface in the shared
+	// public network; given with BandwidthMbps, the API defaults it to 1.
+	IPAddressCount int `json:"ip_address_count,omitempty"`
+}
+
+// MarshalJSON sends an empty position of IPAddresses as null.
+func (n NetworkSpec) MarshalJSON() ([]byte, error) {
+	type plain NetworkSpec
+	return json.Marshal(struct {
+		plain
+		IPAddresses []*string `json:"ip_addresses,omitempty"`
+	}{plain(n), platformAssignedAsNull(n.IPAddresses)})
+}
+
+// Validate checks that the addresses of the network spec are given the way its
+// network takes them.
+func (n *NetworkSpec) Validate() error {
+	if n.IPAddress != "" && len(n.IPAddresses) > 0 {
+		return fmt.Errorf("cannot specify both ip_address and ip_addresses")
+	}
+	if len(n.IPAddresses) > 0 && n.BandwidthMbps > 0 {
+		return fmt.Errorf("ip_addresses cannot be combined with bandwidth_mbps")
+	}
+	if n.IPAddressCount < 0 {
+		return fmt.Errorf("ip_address_count must be greater than 0")
+	}
+	if n.IPAddressCount > 0 && n.BandwidthMbps == 0 {
+		return fmt.Errorf("ip_address_count requires bandwidth_mbps")
+	}
+	return nil
 }
 
 // UpdateServerRequest represents a PUT request to update server resources
@@ -213,6 +254,12 @@ func (r *CreateServerRequest) Validate() error {
 	}
 	if !hasBootVolume {
 		return fmt.Errorf("boot volume is required")
+	}
+
+	for i := range r.Networks {
+		if err := r.Networks[i].Validate(); err != nil {
+			return fmt.Errorf("networks[%d]: %w", i, err)
+		}
 	}
 
 	if r.Backup != nil {
