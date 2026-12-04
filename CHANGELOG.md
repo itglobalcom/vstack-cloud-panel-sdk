@@ -42,6 +42,12 @@ All notable changes to this project are documented here. The format follows
   arbitrary pick.
 - `UpdateNICRequest.BandwidthMbps` is left out of the request when zero; a request that
   changes nothing is refused before it is sent.
+- **Servers**: the `400` refusals of `CloneServer` and `CloneServerAndWait` keep their codes
+  and change their meaning. Cloning no longer depends on a cloning mark of the image: a server
+  created from any OS image is cloned where the location of the server supports cloning.
+  `CloningIsUnavailableInServerLocation` means the location of the server does not support
+  cloning; `CloningIsUnavailableForServerOs` is returned only for a server not created from
+  an OS image.
 
 ## [1.6.0] - 2026-11-27
 
