@@ -549,3 +549,44 @@ func TestGetProjectServicesRequest(t *testing.T) {
 		t.Errorf("a refused request must not return services, got %+v", services)
 	}
 }
+
+// A location reports how many addresses an interface takes and the free public
+// networks of its pool; a location of an older platform leaves the fields out.
+func TestParseLocationsAddressCapabilities(t *testing.T) {
+	body := []byte(`{"locations":[
+		{"id":"dc-1","multiple_ips":true,"max_ipv4_per_nic":8,
+		 "public_network_pool":[
+			{"prefix_length":28,"cluster_type_id":1,"free":3},
+			{"prefix_length":29,"cluster_type_id":2,"free":0}]},
+		{"id":"dc-2"}]}`)
+
+	var resp ListLocationsResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(resp.Locations) != 2 {
+		t.Fatalf("got %d locations, want 2", len(resp.Locations))
+	}
+
+	current := resp.Locations[0]
+	if !current.MultipleIPs || current.MaxIPv4PerNIC != 8 {
+		t.Errorf("MultipleIPs, MaxIPv4PerNIC = %v, %d, want true, 8", current.MultipleIPs, current.MaxIPv4PerNIC)
+	}
+	wantPool := []entities.PublicNetworkPoolItem{
+		{PrefixLength: 28, ClusterTypeID: 1, Free: 3},
+		{PrefixLength: 29, ClusterTypeID: 2, Free: 0},
+	}
+	if len(current.PublicNetworkPool) != len(wantPool) {
+		t.Fatalf("PublicNetworkPool = %+v, want %+v", current.PublicNetworkPool, wantPool)
+	}
+	for i := range wantPool {
+		if current.PublicNetworkPool[i] != wantPool[i] {
+			t.Errorf("PublicNetworkPool[%d] = %+v, want %+v", i, current.PublicNetworkPool[i], wantPool[i])
+		}
+	}
+
+	older := resp.Locations[1]
+	if older.MultipleIPs || older.MaxIPv4PerNIC != 0 || older.PublicNetworkPool != nil {
+		t.Errorf("location without the fields = %+v, want zero values", older)
+	}
+}

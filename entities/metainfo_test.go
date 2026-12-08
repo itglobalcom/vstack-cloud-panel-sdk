@@ -81,6 +81,7 @@ func TestConsumptionClosedSetsOnTheWire(t *testing.T) {
 	types := map[ConsumptionResourceType]string{
 		ConsumptionResourceTypeVstackServer:                 "vstack_server",
 		ConsumptionResourceTypeVstackEdge:                   "vstack_edge",
+		ConsumptionResourceTypeVstackClientPublicNetwork:    "vstack_client_public_network",
 		ConsumptionResourceTypeVmwareServer:                 "vmware_server",
 		ConsumptionResourceTypeVmwareServerTemplate:         "vmware_server_template",
 		ConsumptionResourceTypeVmwareNetwork:                "vmware_network",
@@ -107,8 +108,8 @@ func TestConsumptionClosedSetsOnTheWire(t *testing.T) {
 		ConsumptionResourceTypeManagedServersSubscription:   "managed_servers_subscription",
 		ConsumptionResourceTypeManualBilling:                "manual_billing",
 	}
-	if len(types) != 27 {
-		t.Errorf("got %d distinct resource types, want 27", len(types))
+	if len(types) != 28 {
+		t.Errorf("got %d distinct resource types, want 28", len(types))
 	}
 	for got, want := range types {
 		if string(got) != want {
