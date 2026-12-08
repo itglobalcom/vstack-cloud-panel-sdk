@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-08
+
+Adds several IPv4 addresses per network interface, public networks of the project issued
+from the location pool, and the location fields that tell whether a location offers them.
+Nothing published is removed.
+
 ### Added
 
 - **Several IPv4 addresses per network interface**: `entities.NIC.IPAddresses` lists every
