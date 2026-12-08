@@ -36,6 +36,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Breaking:** `entities.Project.Balance` is `*float64` instead of `float64`: nil when the
+  balance of the project is hidden from the client and the API leaves the key out of
+  `GET project`, where a missing key used to read as a zero balance. Callers check for nil
+  before dereferencing; the `metainfo` example, the README and the package documentation
+  print "balance hidden" instead of zero.
 - `CreateServerNICAndWait` finds the created interface as the only one whose ID was absent
   before the creation, no longer by network, address or bandwidth: two interfaces in one
   network are told apart, and more than one new interface is an error instead of an
