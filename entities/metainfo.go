@@ -7,11 +7,13 @@ import (
 
 // Project represents project information
 type Project struct {
-	ID       int     `json:"id"`
-	Balance  float64 `json:"balance"`
-	Currency string  `json:"currency"`
-	State    string  `json:"state"`
-	Created  string  `json:"created"`
+	ID int `json:"id"`
+	// Balance is nil when the balance of the project is hidden from the client:
+	// the API then leaves the key out instead of sending zero.
+	Balance  *float64 `json:"balance,omitempty"`
+	Currency string   `json:"currency"`
+	State    string   `json:"state"`
+	Created  string   `json:"created"`
 }
 
 // Location represents a data center location with configuration limits

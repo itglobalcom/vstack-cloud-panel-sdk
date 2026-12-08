@@ -56,7 +56,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Printf("Project %d — balance %.2f %s\n", project.ID, project.Balance, project.Currency)
+	if project.Balance != nil {
+		fmt.Printf("Project %d — balance %.2f %s\n", project.ID, *project.Balance, project.Currency)
+	} else {
+		fmt.Printf("Project %d — balance hidden\n", project.ID)
+	}
 }
 ```
 
