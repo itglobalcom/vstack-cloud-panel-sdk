@@ -1,6 +1,7 @@
 package entities
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -8,12 +9,33 @@ import (
 // Project represents project information
 type Project struct {
 	ID int `json:"id"`
-	// Balance is nil when the balance of the project is hidden from the client:
-	// the API then leaves the key out instead of sending zero.
-	Balance  *float64 `json:"balance,omitempty"`
-	Currency string   `json:"currency"`
-	State    string   `json:"state"`
-	Created  string   `json:"created"`
+	// Balance is zero when BalanceHidden is true.
+	Balance float64 `json:"balance"`
+	// BalanceHidden reports that the balance of the project is hidden from the
+	// client: the API leaves the balance key out of the response or sends null.
+	BalanceHidden bool   `json:"-"`
+	Currency      string `json:"currency"`
+	State         string `json:"state"`
+	Created       string `json:"created"`
+}
+
+// UnmarshalJSON decodes the project and sets BalanceHidden when the balance is
+// absent from the body or null.
+func (p *Project) UnmarshalJSON(data []byte) error {
+	type projectFields Project
+	wire := struct {
+		*projectFields
+		Balance *float64 `json:"balance"`
+	}{projectFields: (*projectFields)(p)}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	p.BalanceHidden = wire.Balance == nil
+	p.Balance = 0
+	if wire.Balance != nil {
+		p.Balance = *wire.Balance
+	}
+	return nil
 }
 
 // Location represents a data center location with configuration limits
