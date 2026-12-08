@@ -1,6 +1,9 @@
 package entities
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 // The catalog sends the values of a closed set as PascalCase strings, and the
 // spellings are fixed by the contract, not by the SDK.
@@ -115,5 +118,42 @@ func TestConsumptionClosedSetsOnTheWire(t *testing.T) {
 		if string(got) != want {
 			t.Errorf("resource type %q, want %q", got, want)
 		}
+	}
+}
+
+// A project whose balance the client must not see comes without the balance key
+// or with null; a zero balance is a balance, not a hidden one.
+func TestParseProjectResponse(t *testing.T) {
+	cases := map[string]struct {
+		body    string
+		balance float64
+		hidden  bool
+	}{
+		"balance":                 {`{"id":7,"balance":12.5,"currency":"RUB","state":"active","created":"2026-10-01"}`, 12.5, false},
+		"zero balance":            {`{"id":7,"balance":0,"currency":"RUB","state":"active","created":"2026-10-01"}`, 0, false},
+		"no balance key":          {`{"id":7,"currency":"RUB","state":"active","created":"2026-10-01"}`, 0, true},
+		"null balance":            {`{"id":7,"balance":null,"currency":"RUB","state":"active","created":"2026-10-01"}`, 0, true},
+		"hidden flag on the wire": {`{"id":7,"balance":3,"BalanceHidden":true,"balance_hidden":true,"currency":"RUB","state":"active","created":"2026-10-01"}`, 3, false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			// A reused value must not keep the balance of an earlier decode.
+			p := Project{Balance: 99, BalanceHidden: !c.hidden}
+			if err := json.Unmarshal([]byte(c.body), &p); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if p.Balance != c.balance || p.BalanceHidden != c.hidden {
+				t.Errorf("balance = %v hidden = %v, want %v hidden = %v", p.Balance, p.BalanceHidden, c.balance, c.hidden)
+			}
+			want := Project{ID: 7, Balance: c.balance, BalanceHidden: c.hidden, Currency: "RUB", State: "active", Created: "2026-10-01"}
+			if p != want {
+				t.Errorf("project = %+v, want %+v", p, want)
+			}
+		})
+	}
+
+	var p Project
+	if err := json.Unmarshal([]byte(`{"id":"seven"}`), &p); err == nil {
+		t.Error("a malformed project decoded without error")
 	}
 }
