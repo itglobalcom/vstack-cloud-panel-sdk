@@ -407,13 +407,14 @@ it needs, removes it afterwards, and prints an ok/failed/skipped tally. They acc
 
 `server_clone` orders a server, shuts it down, clones it with `CloneServerAndWait` — the clone
 gets new MAC and IP addresses and is started, the source stays stopped — and deletes the clone,
-then the source: the source of a clone is refused deletion until its clone is deleted. The
-location and the image must allow cloning. It accepts:
+then the source: the source of a clone is refused deletion until its clone is deleted. Cloning
+is available when the location of the server supports it and the server is created from an OS
+image. It accepts:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CLONE_LOCATION` | `kz` | location `tech_title` of the source server |
-| `CLONE_IMAGE_ID` | `Debian-12-X64` | image of the source server |
+| `CLONE_LOCATION` | `kz` | location `tech_title` of the source server; cloning must be available in it |
+| `CLONE_IMAGE_ID` | `Debian-12-X64` | image of the source server, any image of `CLONE_LOCATION` |
 
 `vmware_server` takes roughly 100 minutes end to end because rebuild alone runs ~20 minutes and
 both of its forms are exercised; `VMWARE_SKIP_LONG=1` brings it down to about 40.
