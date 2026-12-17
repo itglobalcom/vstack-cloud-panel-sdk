@@ -12,6 +12,15 @@ All notable changes to this project are documented here. The format follows
   project is hidden from the client and `GET project` leaves the `balance` key out or sends
   null; `Balance` is then zero. The `metainfo` example, the README and the package
   documentation print "balance hidden" instead of zero.
+
+## [1.7.0] - 2026-12-08
+
+Adds several IPv4 addresses per network interface, public networks of the project issued
+from the location pool, and the location fields that tell whether a location offers them.
+Nothing published is removed.
+
+### Added
+
 - **Several IPv4 addresses per network interface**: `entities.NIC.IPAddresses` lists every
   address of the interface, the first one equal to `IPAddress`; nil against an API that does
   not send the field. `CreateNICRequest` and the server order (`NetworkSpec`) take
@@ -46,6 +55,12 @@ All notable changes to this project are documented here. The format follows
   arbitrary pick.
 - `UpdateNICRequest.BandwidthMbps` is left out of the request when zero; a request that
   changes nothing is refused before it is sent.
+- **Servers**: the `400` refusals of `CloneServer` and `CloneServerAndWait` keep their codes
+  and change their meaning. Cloning no longer depends on a cloning mark of the image: a server
+  created from any OS image is cloned where the location of the server supports cloning.
+  `CloningIsUnavailableInServerLocation` means the location of the server does not support
+  cloning; `CloningIsUnavailableForServerOs` is returned only for a server not created from
+  an OS image.
 
 ## [1.6.0] - 2026-11-27
 
