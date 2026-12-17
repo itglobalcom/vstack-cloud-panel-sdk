@@ -21,7 +21,11 @@ func runMetadataExample(ctx context.Context, client *sdk.CloudClient) {
 	}
 	fmt.Printf("Project Details:\n")
 	fmt.Printf("  ID: %d\n", project.ID)
-	fmt.Printf("  Balance: %.2f %s\n", project.Balance, project.Currency)
+	if project.BalanceHidden {
+		fmt.Printf("  Balance: hidden\n")
+	} else {
+		fmt.Printf("  Balance: %.2f %s\n", project.Balance, project.Currency)
+	}
 	fmt.Printf("  State: %s\n", project.State)
 	fmt.Printf("  Created: %s\n", project.Created)
 

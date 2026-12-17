@@ -550,6 +550,49 @@ func TestGetProjectServicesRequest(t *testing.T) {
 	}
 }
 
+// The project is a plain GET on its route; a hidden balance reaches the caller
+// as BalanceHidden with a zero balance, and a response without the project is
+// ErrNotFound.
+func TestGetProject(t *testing.T) {
+	var lastRequest, respond atomic.Value
+	respond.Store(`{"project":{"id":42,"balance":150.25,"currency":"RUB","state":"active","created":"2026-10-01"}}`)
+	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastRequest.Store(r.Method + " " + r.URL.RequestURI())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(respond.Load().(string)))
+	}))
+	ctx := context.Background()
+
+	project, err := client.GetProject(ctx)
+	if err != nil {
+		t.Fatalf("GetProject: %v", err)
+	}
+	if got, want := lastRequest.Load(), "GET /api/v1/project"; got != want {
+		t.Errorf("sent %v, want %q", got, want)
+	}
+	if project.ID != 42 || project.Balance != 150.25 || project.BalanceHidden || project.Currency != "RUB" {
+		t.Errorf("project = %+v, want 42 with balance 150.25 RUB", project)
+	}
+
+	respond.Store(`{"project":{"id":42,"currency":"RUB","state":"active","created":"2026-10-01"}}`)
+	project, err = client.GetProject(ctx)
+	if err != nil {
+		t.Fatalf("GetProject with a hidden balance: %v", err)
+	}
+	if !project.BalanceHidden || project.Balance != 0 || project.ID != 42 || project.State != "active" {
+		t.Errorf("project with a hidden balance = %+v, want 42 with BalanceHidden and zero balance", project)
+	}
+
+	respond.Store(`{}`)
+	project, err = client.GetProject(ctx)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("a response without the project: err = %v, want ErrNotFound", err)
+	}
+	if project != nil {
+		t.Errorf("a response without the project must not return one, got %+v", project)
+	}
+}
+
 // A location reports how many addresses an interface takes and the free public
 // networks of its pool; a location of an older platform leaves the fields out.
 func TestParseLocationsAddressCapabilities(t *testing.T) {

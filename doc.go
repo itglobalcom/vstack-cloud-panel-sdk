@@ -25,7 +25,11 @@
 //	if err != nil {
 //		log.Fatal(err)
 //	}
-//	fmt.Println(project.ID, project.Balance, project.Currency)
+//	if project.BalanceHidden {
+//		fmt.Println(project.ID, "balance hidden")
+//	} else {
+//		fmt.Println(project.ID, project.Balance, project.Currency)
+//	}
 //
 // # Authentication
 //

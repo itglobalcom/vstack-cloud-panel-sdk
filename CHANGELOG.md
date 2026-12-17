@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Hidden project balance**: `entities.Project.BalanceHidden` is true when the balance of the
+  project is hidden from the client and `GET project` leaves the `balance` key out or sends
+  null; `Balance` is then zero. The `metainfo` example, the README and the package
+  documentation print "balance hidden" instead of zero.
+
 ## [1.7.0] - 2026-12-08
 
 Adds several IPv4 addresses per network interface, public networks of the project issued
